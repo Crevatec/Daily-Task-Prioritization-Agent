@@ -1,131 +1,84 @@
 # Daily Task Prioritization Agent
 
-**Crevatec portfolio project** — an intelligent productivity and task-management web application built with Python, Flask and SQLite.
+A rule-based planner that ranks tasks by deadline, impact, effort and blockers, then builds a plan that fits your available time. It can be used as a web app or from the command line.
 
-> Development status: Phases 1–6 implemented in this release; Phase 7 deployment packaging and publication materials prepared. Public hosting and GitHub publication are not performed by this archive.
+**Developed by Olakunle Sunday Olalekan · Crevatec**
+*Creating Value Through Tech Synergies.*
 
-## Capabilities
+![Dashboard](docs/screenshots/04-web-dashboard.png)
 
-- Python prioritization engine: urgency, impact, effort, quick wins and dependency-aware classification.
-- Responsive web dashboard with account registration, sign-in, task CRUD, completion and search.
-- SQLite persistence with per-user task isolation and additive schema migration.
-- Daily focus-budget preferences.
-- Recurring daily, weekly and monthly tasks (a new occurrence is generated when the current one is completed).
-- Productivity reports, completion activity history and CSV/JSON export.
-- CSRF protection, password hashing, login throttling, security headers, secure-cookie production mode and user-owned task queries.
-- Automated unit/integration tests and GitHub Actions CI.
+## Features
 
-## Technology
+- Scores tasks and explains why each was ranked
+- Keeps a focus list of up to three tasks and fills a daily time budget (default 120 minutes)
+- Separates blocked, deferred and backlog tasks
+- Web app with accounts, SQLite storage, recurring tasks, reports and CSV/JSON export
+- Command-line mode that reads `tasks.csv` and writes `plan.txt` and `plan.json`
 
-Python 3.12+, Flask 3, SQLite, Jinja templates, HTML/CSS, `unittest`, Gunicorn and Docker.
+## Run it (Windows PowerShell)
 
-## Local setup (Windows PowerShell)
+Tested on Python 3.12 and 3.14.
 
 ```powershell
+git clone https://github.com/Crevatec/Daily-Task-Prioritization-Agent.git
+cd Daily-Task-Prioritization-Agent
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-$env:SECRET_KEY = python -c "import secrets; print(secrets.token_urlsafe(48))"
 python app.py
 ```
 
-Open http://127.0.0.1:5000. Create an account, then add tasks. SQLite is created automatically in `instance/prioritizer.sqlite3`.
+Open http://127.0.0.1:5000 and create an account.
 
-To run the original command-line agent:
+For the command-line agent:
 
 ```powershell
-python agent.py
+python agent.py --budget-minutes 120
 ```
 
-## Tests
+For the tests:
 
 ```powershell
 python -m unittest discover -s tests -v
-python -m py_compile agent.py app.py wsgi.py
 ```
 
-The tests cover parsing, prioritization, scheduling invariants, registration, authentication, CSRF, account isolation, recurring tasks, settings, exports and security headers.
+## How scoring works
 
-## Main routes
+`score = urgency × 2 + impact × 3 + quick-win bonus − blocked penalty`
 
-| Route | Purpose |
-|---|---|
-| `/` | Redirect to sign-in or workspace |
-| `/dashboard` | Daily plan and task library |
-| `/tasks/new` | Create a task |
-| `/reports` | Productivity and activity reports |
-| `/settings` | Daily focus budget |
-| `/export/csv` | Download task data as CSV |
-| `/export/json` | Download task data as JSON |
-| `/health` | Lightweight service health check |
+Urgency runs from 0.5 (no deadline) to 5 (due today or overdue). Impact is 1 to 3. Tasks of 15 minutes or less earn 1 point, and blocked tasks lose 5. When scores tie, the shorter task comes first.
 
-## Production deployment
+A dependency is a text note: the task stays blocked until you edit it and remove the note.
 
-### Required environment variables
+## Screenshots
 
-- `APP_ENV=production`
-- `SECRET_KEY`: generate a unique random secret; never use the development placeholder.
-- `DATABASE_PATH`: persistent writable SQLite path (or use a managed database for multi-instance deployments).
-- `COOKIE_SECURE=1` when served over HTTPS.
-- `PORT`: platform-provided port if required.
+The web app:
 
-### Docker
+![Sign in](docs/screenshots/03-web-sign-in.png)
+![Priority groups](docs/screenshots/05-web-priority-groups.png)
+![Add a task](docs/screenshots/06-web-add-task.png)
+![Dependencies](docs/screenshots/07-web-add-task-dependencies.png)
+![Reports](docs/screenshots/08-web-reports.png)
+![Activity history](docs/screenshots/09-web-activity-history.png)
 
-```bash
-docker build -t crevatec-task-agent .
-docker run --rm -p 8000:8000 \
-  -e APP_ENV=production \
-  -e SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" \
-  -e COOKIE_SECURE=1 \
-  -v task-agent-data:/app/instance \
-  crevatec-task-agent
-```
+The first command-line release (`v0.1.0`):
 
-Open http://localhost:8000. Use HTTPS at the reverse proxy in a real deployment. Persist `/app/instance` so the SQLite database survives container replacement. For multiple application instances or high write concurrency, move to PostgreSQL and managed backups.
+![Daily plan](docs/screenshots/01-phase1-daily-plan.png)
+![Backlog](docs/screenshots/02-phase1-backlog.png)
 
-### Generic PaaS / VPS
+## Project status
 
-Install dependencies, set the production environment variables, provision persistent storage, and start with:
+| Phase | Work | Status |
+|---|---|---|
+| 1 | Command-line agent | Complete |
+| 2–5 | Prioritization, web interface, storage, reports | Complete |
+| 6 | Automated tests and basic security measures | Complete |
+| 7 | Public deployment | Pending |
 
-```bash
-gunicorn --workers 2 --threads 4 --timeout 60 --bind 0.0.0.0:${PORT:-8000} wsgi:app
-```
+This is a portfolio project and has not had a formal security audit. See [SECURITY.md](SECURITY.md) and the [deployment checklist](docs/DEPLOYMENT_CHECKLIST.md) before hosting it.
 
-Configure HTTPS, firewall rules, automated database backups, log rotation, uptime monitoring and a deployment rollback procedure. Do not expose Flask's development server in production.
+## Licence and credit
 
-## Operational checklist
+Copyright © 2026 Olakunle Sunday Olalekan (Crevatec).
 
-- [ ] Set a unique production `SECRET_KEY` and `APP_ENV=production`.
-- [ ] Serve only behind HTTPS; enable secure cookies.
-- [ ] Configure persistent database storage and tested backups.
-- [ ] Run the full test suite and dependency audit in CI.
-- [ ] Verify registration, login, logout, task ownership, recurring tasks and exports on the target host.
-- [ ] Confirm `/health` monitoring and review logs.
-- [ ] Capture real screenshots and a short demo after deployment.
-- [ ] Publish the tested release to GitHub with a version tag and release notes.
-
-## Project phases
-
-1. Agent development — CLI engine and file outputs.
-2. Intelligence and prioritization — scoring, time-aware scheduling and dependencies.
-3. User interface — responsive Flask dashboard.
-4. Data persistence — SQLite, authentication and per-user records.
-5. Advanced features — recurring tasks, reports, activity history, configurable focus budget and exports.
-6. Testing, security and optimization — integration coverage, CSRF, password hashing, login throttling, security headers, CI and dependency auditing.
-7. Deployment and portfolio publication — WSGI/Gunicorn, Docker, deployment instructions and release checklist. Actual public deployment and GitHub push remain operator actions.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
-
-**Powered by Crevatec, and developed by Olakunle Sunday Olalekan.**
-
-## Database backup
-
-Create a consistent SQLite backup before upgrades or periodically:
-
-```powershell
-python scripts/backup_db.py
-```
-
-Backups are written to `backups/`. Store them securely outside the application host as well; test restoration periodically.
+Licensed under the [Apache License 2.0](LICENSE). You may use, modify and share this project, including commercially. If you redistribute it, include the licence, keep the copyright notices and the [NOTICE](NOTICE) credits, and state what you changed.

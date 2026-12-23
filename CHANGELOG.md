@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Changed the licence from MIT to Apache License 2.0 and added a NOTICE file.
+- Rewrote the README and added screenshots.
+
 ## 1.0.0 — Portfolio release candidate
 - Added recurring tasks, configurable daily focus budgets, productivity reports, activity history and CSV/JSON exports.
 - Added login throttling, security headers, production secret enforcement and secure-cookie configuration.
