@@ -1,7 +1,7 @@
 """Daily Task Prioritization Agent.
 
-A dependency-free CLI that scores tasks and assigns every task to exactly one
-planning category: top3, next5, unblock, defer, or backlog.
+A dependency-free CLI that scores tasks, builds a focused TOP 3, and creates
+an additional time-budgeted schedule for the rest of the day.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ import argparse
 import csv
 import json
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Optional
@@ -22,7 +22,7 @@ TOP3_COUNT = 3
 NEXT5_COUNT = 5
 AVAILABLE_MIN = 120
 REQUIRED_COLUMNS = {"title"}
-ALLOWED_COLUMNS = {"title", "description", "deadline", "effort", "impact", "blocked", "tags"}
+ALLOWED_COLUMNS = {"title", "description", "deadline", "effort", "impact", "blocked", "blocked_by", "tags"}
 
 
 class TaskInputError(ValueError):
@@ -38,6 +38,7 @@ class Task:
     impact: int
     blocked: bool
     tags: list[str]
+    blocked_by: tuple[str, ...] = ()
 
 
 def parse_date(value: str, *, row_number: Optional[int] = None) -> Optional[date]:
@@ -109,18 +110,20 @@ def read_tasks(path: str | Path) -> list[Task]:
             for row_number, row in enumerate(reader, start=2):
                 title = (row.get("title") or "").strip()
                 if not title:
-                    # Empty lines are ignored; a populated row without a title is an error.
                     if any((value or "").strip() for value in row.values() if isinstance(value, str)):
                         raise TaskInputError(f"Missing task title on CSV row {row_number}.")
                     continue
+                blocked_by = tuple(part.strip() for part in (row.get("blocked_by") or "").split(";") if part.strip())
+                explicitly_blocked = parse_bool(row.get("blocked") or "no", row_number=row_number)
                 tasks.append(Task(
                     title=title,
                     description=(row.get("description") or "").strip(),
                     deadline=parse_date(row.get("deadline") or "", row_number=row_number),
                     effort_min=parse_effort(row.get("effort") or "", row_number=row_number),
                     impact=parse_impact(row.get("impact") or "medium", row_number=row_number),
-                    blocked=parse_bool(row.get("blocked") or "no", row_number=row_number),
+                    blocked=explicitly_blocked or bool(blocked_by),
                     tags=[tag.strip() for tag in (row.get("tags") or "").split(",") if tag.strip()],
+                    blocked_by=blocked_by,
                 ))
     except (OSError, UnicodeError, csv.Error) as exc:
         raise TaskInputError(f"Could not read {source}: {exc}") from exc
@@ -145,6 +148,22 @@ def urgency_score(days_left: Optional[int]) -> float:
     return 1.0
 
 
+def urgency_label(days_left: Optional[int]) -> str:
+    if days_left is None:
+        return "Unscheduled"
+    if days_left < 0:
+        return f"Overdue by {abs(days_left)} day(s)"
+    if days_left == 0:
+        return "Due today"
+    if days_left == 1:
+        return "Due tomorrow"
+    if days_left <= 3:
+        return "Due in 2–3 days"
+    if days_left <= 7:
+        return "Due this week"
+    return "Upcoming"
+
+
 def compute_score(task: Task, today: Optional[date] = None) -> tuple[float, dict[str, float]]:
     today = today or date.today()
     urgency = urgency_score(days_until(task.deadline, today))
@@ -164,9 +183,11 @@ def reason(task: Task, breakdown: dict[str, float], today: Optional[date] = None
     if days_left is None:
         parts.append("No deadline")
     elif days_left < 0:
-        parts.append("Overdue")
+        parts.append(f"Overdue by {abs(days_left)} day(s)")
     elif days_left == 0:
         parts.append("Due today")
+    elif days_left == 1:
+        parts.append("Due tomorrow")
     elif days_left <= 3:
         parts.append("Due soon")
     if task.impact == 3:
@@ -176,20 +197,25 @@ def reason(task: Task, breakdown: dict[str, float], today: Optional[date] = None
     if task.effort_min <= 15:
         parts.append("Quick win")
     if task.blocked:
-        parts.append("Blocked — resolve dependency first")
+        dependency_text = f" ({'; '.join(task.blocked_by)})" if task.blocked_by else ""
+        parts.append(f"Blocked — resolve dependency first{dependency_text}")
     return ", ".join(parts) or "Lower priority"
 
 
 def _serialize(items: list[tuple[Task, float, dict[str, float]]], today: date) -> list[dict[str, Any]]:
     output = []
     for task, score, breakdown in items:
+        days_left = days_until(task.deadline, today)
         output.append({
             "title": task.title,
             "description": task.description,
             "deadline": task.deadline.isoformat() if task.deadline else None,
+            "days_until_deadline": days_left,
+            "urgency_label": urgency_label(days_left),
             "effort_min": task.effort_min,
             "impact": task.impact,
             "blocked": task.blocked,
+            "blocked_by": list(task.blocked_by),
             "tags": task.tags,
             "score": round(score, 2),
             "reason": reason(task, breakdown, today),
@@ -201,6 +227,12 @@ def _serialize(items: list[tuple[Task, float, dict[str, float]]], today: date) -
 def build_plan(tasks: list[Task], *, today: Optional[date] = None,
                available_min: int = AVAILABLE_MIN, top3_count: int = TOP3_COUNT,
                next5_count: int = NEXT5_COUNT) -> dict[str, Any]:
+    """Build disjoint priority buckets plus a time-budgeted daily schedule.
+
+    TOP 3 is deliberately capped at three focus commitments. The daily schedule
+    then fills any remaining time with the highest-ranked tasks that fit. A long
+    task that does not fit is skipped so shorter useful tasks can still be chosen.
+    """
     if available_min < 0:
         raise ValueError("available_min cannot be negative")
     if top3_count < 0 or next5_count < 0:
@@ -213,12 +245,12 @@ def build_plan(tasks: list[Task], *, today: Optional[date] = None,
     candidates = [item for item in scored if not item[0].blocked]
     top3: list[tuple[Task, float, dict[str, float]]] = []
     remaining: list[tuple[Task, float, dict[str, float]]] = []
-    time_used = 0
+    top3_time = 0
     for item in candidates:
         task = item[0]
-        if len(top3) < top3_count and time_used + task.effort_min <= available_min:
+        if len(top3) < top3_count and top3_time + task.effort_min <= available_min:
             top3.append(item)
-            time_used += task.effort_min
+            top3_time += task.effort_min
         else:
             remaining.append(item)
 
@@ -234,31 +266,57 @@ def build_plan(tasks: list[Task], *, today: Optional[date] = None,
         else:
             backlog.append(item)
 
+    # Create a practical day schedule. TOP 3 stays a maximum-three focus list.
+    # Fill remaining time from NEXT 5 and BACKLOG, but never pull DEFER tasks
+    # into today's schedule. Oversized tasks are skipped so shorter tasks fit.
+    daily_schedule = list(top3)
+    scheduled_time = top3_time
+    schedule_candidates = next5 + backlog
+    for item in schedule_candidates:
+        task = item[0]
+        if scheduled_time + task.effort_min <= available_min:
+            daily_schedule.append(item)
+            scheduled_time += task.effort_min
+
     plan = {
         "generated_on": today.isoformat(),
+        "daily_schedule": _serialize(daily_schedule, today),
         "top3": _serialize(top3, today),
         "next5": _serialize(next5, today),
         "unblock": _serialize(blocked, today),
         "defer": _serialize(defer, today),
         "backlog": _serialize(backlog, today),
-        "summary": {"total_tasks": len(tasks), "scheduled_top3": len(top3), "next5": len(next5),
-                    "blocked": len(blocked), "deferred": len(defer), "backlog": len(backlog),
-                    "top3_time_used_min": time_used, "available_min": available_min,
-                    "remaining_budget_min": available_min - time_used},
-        "assumptions": {"effort_defaults_min": EFFORT_DEFAULTS_MIN, "impact_map": IMPACT_MAP,
-                        "weights": WEIGHTS, "top3_count": top3_count,
-                        "next5_count": next5_count, "available_min": available_min},
+        "summary": {
+            "total_tasks": len(tasks), "scheduled_tasks": len(daily_schedule),
+            "scheduled_time_used_min": scheduled_time,
+            "scheduled_time_remaining_min": available_min - scheduled_time,
+            "scheduled_top3": len(top3), "top3_time_used_min": top3_time,
+            "next5": len(next5), "blocked": len(blocked), "deferred": len(defer),
+            "backlog": len(backlog), "available_min": available_min,
+            "remaining_budget_min": available_min - scheduled_time,
+        },
+        "assumptions": {
+            "effort_defaults_min": EFFORT_DEFAULTS_MIN, "impact_map": IMPACT_MAP,
+            "weights": WEIGHTS, "top3_count": top3_count,
+            "next5_count": next5_count, "available_min": available_min,
+            "schedule_policy": "TOP 3 focus tasks first, then highest-scoring tasks that fit remaining daily time; oversized tasks are skipped.",
+        },
     }
     return plan
 
 
 def render_summary(plan: dict[str, Any]) -> str:
     summary = plan["summary"]
-    lines = [f"Daily Task Prioritization Plan ({plan['generated_on']})", "=" * 48,
-             (f"Tasks: {summary['total_tasks']} | TOP 3 time: {summary['top3_time_used_min']}m / "
-              f"{summary['available_min']}m | Remaining budget: {summary['remaining_budget_min']}m")]
+    lines = [
+        f"Daily Task Prioritization Plan ({plan['generated_on']})",
+        "=" * 52,
+        (f"Tasks: {summary['total_tasks']} | Daily schedule: {summary['scheduled_tasks']} tasks, "
+         f"{summary['scheduled_time_used_min']}m / {summary['available_min']}m | "
+         f"Remaining: {summary['scheduled_time_remaining_min']}m"),
+        "TOP 3 is your focus shortlist; the daily schedule may include additional tasks.",
+    ]
 
-    def section(name: str, items: list[dict[str, Any]]) -> None:
+    def section(name: str, items: list[dict[str, Any]], *, show_reason: bool = True) -> None:
         lines.extend([f"\n{name} ({len(items)})", "-" * (len(name) + len(str(len(items))) + 3)])
         if not items:
             lines.append("  (none)")
@@ -266,9 +324,11 @@ def render_summary(plan: dict[str, Any]) -> str:
         for index, item in enumerate(items, start=1):
             deadline = item["deadline"] or "none"
             lines.append(f"{index}. {item['title']} | due: {deadline} | {item['effort_min']}m | score: {item['score']}")
-            lines.append(f"   Why: {item['reason']}")
+            if show_reason:
+                lines.append(f"   Why: {item['reason']}")
 
-    section("TOP 3 — Do these first", plan["top3"])
+    section("TODAY'S SCHEDULE — Tasks selected within your time budget", plan["daily_schedule"])
+    section("TOP 3 — Your main focus commitments", plan["top3"])
     section("NEXT 5 — Following priorities", plan["next5"])
     section("UNBLOCK — Dependencies to resolve", plan["unblock"])
     section("DEFER — Low urgency and low impact", plan["defer"])
@@ -281,7 +341,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--input", default="tasks.csv", help="Path to task CSV (default: tasks.csv)")
     parser.add_argument("--json-output", default="plan.json", help="JSON output path")
     parser.add_argument("--text-output", default="plan.txt", help="Text output path")
-    parser.add_argument("--budget-minutes", type=int, default=AVAILABLE_MIN, help="Daily focus budget")
+    parser.add_argument("--budget-minutes", type=int, default=AVAILABLE_MIN, help="Total daily scheduling budget")
     args = parser.parse_args(argv)
     try:
         tasks = read_tasks(args.input)

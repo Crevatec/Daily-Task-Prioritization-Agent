@@ -6,3 +6,10 @@ venv/
 plan.json
 plan.txt
 .DS_Store
+instance/
+.env
+*.sqlite3
+.env
+backups/
+instance/*.sqlite3
+instance/*.sqlite3-*

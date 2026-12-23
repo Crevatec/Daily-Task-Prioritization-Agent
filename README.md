@@ -1,120 +1,131 @@
 # Daily Task Prioritization Agent
 
-A dependency-free Python command-line application that turns a CSV task list into a scored daily action plan. It considers deadlines, impact, estimated effort, a quick-win bonus, blocked status, and a configurable time budget.
+**Crevatec portfolio project** — an intelligent productivity and task-management web application built with Python, Flask and SQLite.
 
-## Features
+> Development status: Phases 1–6 implemented in this release; Phase 7 deployment packaging and publication materials prepared. Public hosting and GitHub publication are not performed by this archive.
 
-- Scores tasks using a transparent, explainable formula.
-- Selects a **TOP 3** focus list within a daily time budget.
-- Produces a **NEXT 5** queue and a separate **UNBLOCK** list.
-- Places low-urgency, low-impact overflow in **DEFER** and keeps every other unselected task in **BACKLOG**.
-- Validates CSV input and reports actionable row-level errors instead of silently replacing invalid values.
-- Writes human-readable `plan.txt` and machine-readable `plan.json` files.
-- Uses only the Python standard library.
+## Capabilities
 
-## Requirements
+- Python prioritization engine: urgency, impact, effort, quick wins and dependency-aware classification.
+- Responsive web dashboard with account registration, sign-in, task CRUD, completion and search.
+- SQLite persistence with per-user task isolation and additive schema migration.
+- Daily focus-budget preferences.
+- Recurring daily, weekly and monthly tasks (a new occurrence is generated when the current one is completed).
+- Productivity reports, completion activity history and CSV/JSON export.
+- CSRF protection, password hashing, login throttling, security headers, secure-cookie production mode and user-owned task queries.
+- Automated unit/integration tests and GitHub Actions CI.
 
-- Python 3.9 or later.
-- No third-party dependencies.
+## Technology
 
-## Quick start
+Python 3.12+, Flask 3, SQLite, Jinja templates, HTML/CSS, `unittest`, Gunicorn and Docker.
 
-```bash
-git clone https://github.com/Crevatec/Daily-Task-Prioritization-Agent.git
-cd Daily-Task-Prioritization-Agent
+## Local setup (Windows PowerShell)
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+$env:SECRET_KEY = python -c "import secrets; print(secrets.token_urlsafe(48))"
+python app.py
+```
+
+Open http://127.0.0.1:5000. Create an account, then add tasks. SQLite is created automatically in `instance/prioritizer.sqlite3`.
+
+To run the original command-line agent:
+
+```powershell
 python agent.py
 ```
 
-The default input is `tasks.csv`. The application creates or replaces `plan.json` and `plan.txt` in the current directory.
+## Tests
 
-### Configure the daily budget
-
-```bash
-python agent.py --budget-minutes 180
-```
-
-### Use custom paths
-
-```bash
-python agent.py --input data/my_tasks.csv --json-output output/plan.json --text-output output/plan.txt
-```
-
-## CSV format
-
-The CSV header must include `title`. Supported columns are:
-
-| Column | Required | Accepted values |
-|---|---:|---|
-| `title` | Yes | Non-empty task title |
-| `description` | No | Free text |
-| `deadline` | No | `YYYY-MM-DD` or blank |
-| `effort` | No | `S`, `M`, `L`, or minutes such as `25m`; blank defaults to `M` |
-| `impact` | No | `low`, `medium`, `high`; blank defaults to `medium` |
-| `blocked` | No | `yes` / `no`; blank defaults to `no` |
-| `tags` | No | Comma-separated tags |
-
-Effort defaults: `S = 15`, `M = 45`, `L = 90` minutes. Explicit numeric effort must be at least 5 minutes.
-
-## Scoring model
-
-```text
-score = (urgency × 2.0) + (impact × 3.0) + quick_win_bonus − blocked_penalty
-```
-
-Urgency ranges from 0.5 (no deadline) to 5.0 (due today or overdue). A task estimated at 15 minutes or less receives a 1-point quick-win bonus. Blocked tasks receive a 5-point penalty, but are routed to `UNBLOCK` rather than the active focus queue.
-
-| Deadline | Urgency |
-|---|---:|
-| Overdue or due today | 5.0 |
-| Due tomorrow | 4.0 |
-| Due in 2–3 days | 3.0 |
-| Due in 4–7 days | 2.0 |
-| Due later | 1.0 |
-| No deadline | 0.5 |
-
-## How tasks are classified
-
-Every valid input task appears in exactly one output category:
-
-1. **TOP 3** — highest-scoring unblocked tasks that fit the configured time budget, up to three tasks.
-2. **NEXT 5** — the next five unblocked tasks after TOP 3.
-3. **UNBLOCK** — all tasks marked blocked.
-4. **DEFER** — remaining tasks with low urgency and low impact.
-5. **BACKLOG** — all remaining unblocked tasks not selected above.
-
-Tasks that do not fit in the remaining TOP 3 time budget are not discarded; they remain eligible for NEXT 5, DEFER, or BACKLOG.
-
-## Project structure
-
-```text
-Daily-Task-Prioritization-Agent/
-├── .github/
-│   └── workflows/
-│       └── tests.yml
-├── tests/
-│   └── test_agent.py
-├── .gitignore
-├── agent.py
-├── LICENSE
-├── README.md
-└── tasks.csv
-```
-
-`plan.json` and `plan.txt` are generated at runtime and are intentionally ignored by Git so stale personal output is not committed as source data.
-
-## Run tests
-
-```bash
+```powershell
 python -m unittest discover -s tests -v
+python -m py_compile agent.py app.py wsgi.py
 ```
 
-The test suite covers input parsing and validation, time-budget handling, blocked-task routing, low-priority deferral, and the invariant that every task is classified exactly once.
+The tests cover parsing, prioritization, scheduling invariants, registration, authentication, CSRF, account isolation, recurring tasks, settings, exports and security headers.
 
-## Exit behaviour
+## Main routes
 
-- Exit code `0`: plan generated successfully.
-- Exit code `2`: invalid input, missing input file, or output error; a helpful message is printed to standard error.
+| Route | Purpose |
+|---|---|
+| `/` | Redirect to sign-in or workspace |
+| `/dashboard` | Daily plan and task library |
+| `/tasks/new` | Create a task |
+| `/reports` | Productivity and activity reports |
+| `/settings` | Daily focus budget |
+| `/export/csv` | Download task data as CSV |
+| `/export/json` | Download task data as JSON |
+| `/health` | Lightweight service health check |
+
+## Production deployment
+
+### Required environment variables
+
+- `APP_ENV=production`
+- `SECRET_KEY`: generate a unique random secret; never use the development placeholder.
+- `DATABASE_PATH`: persistent writable SQLite path (or use a managed database for multi-instance deployments).
+- `COOKIE_SECURE=1` when served over HTTPS.
+- `PORT`: platform-provided port if required.
+
+### Docker
+
+```bash
+docker build -t crevatec-task-agent .
+docker run --rm -p 8000:8000 \
+  -e APP_ENV=production \
+  -e SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" \
+  -e COOKIE_SECURE=1 \
+  -v task-agent-data:/app/instance \
+  crevatec-task-agent
+```
+
+Open http://localhost:8000. Use HTTPS at the reverse proxy in a real deployment. Persist `/app/instance` so the SQLite database survives container replacement. For multiple application instances or high write concurrency, move to PostgreSQL and managed backups.
+
+### Generic PaaS / VPS
+
+Install dependencies, set the production environment variables, provision persistent storage, and start with:
+
+```bash
+gunicorn --workers 2 --threads 4 --timeout 60 --bind 0.0.0.0:${PORT:-8000} wsgi:app
+```
+
+Configure HTTPS, firewall rules, automated database backups, log rotation, uptime monitoring and a deployment rollback procedure. Do not expose Flask's development server in production.
+
+## Operational checklist
+
+- [ ] Set a unique production `SECRET_KEY` and `APP_ENV=production`.
+- [ ] Serve only behind HTTPS; enable secure cookies.
+- [ ] Configure persistent database storage and tested backups.
+- [ ] Run the full test suite and dependency audit in CI.
+- [ ] Verify registration, login, logout, task ownership, recurring tasks and exports on the target host.
+- [ ] Confirm `/health` monitoring and review logs.
+- [ ] Capture real screenshots and a short demo after deployment.
+- [ ] Publish the tested release to GitHub with a version tag and release notes.
+
+## Project phases
+
+1. Agent development — CLI engine and file outputs.
+2. Intelligence and prioritization — scoring, time-aware scheduling and dependencies.
+3. User interface — responsive Flask dashboard.
+4. Data persistence — SQLite, authentication and per-user records.
+5. Advanced features — recurring tasks, reports, activity history, configurable focus budget and exports.
+6. Testing, security and optimization — integration coverage, CSRF, password hashing, login throttling, security headers, CI and dependency auditing.
+7. Deployment and portfolio publication — WSGI/Gunicorn, Docker, deployment instructions and release checklist. Actual public deployment and GitHub push remain operator actions.
 
 ## License
 
-MIT. See `LICENSE`.
+MIT. See [LICENSE](LICENSE).
+
+**Powered by Crevatec, and developed by Olakunle Sunday Olalekan.**
+
+## Database backup
+
+Create a consistent SQLite backup before upgrades or periodically:
+
+```powershell
+python scripts/backup_db.py
+```
+
+Backups are written to `backups/`. Store them securely outside the application host as well; test restoration periodically.

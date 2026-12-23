@@ -1,21 +1,21 @@
-title,description,deadline,effort,impact,blocked,tags
-Send proposal to client,Finalize and email the project proposal to the client before EOD,2026-12-23,25m,high,no,work
-Pay electricity bill,Log in to provider portal and pay outstanding bill online,2026-12-23,10m,medium,no,personal
-Prepare meeting agenda,Outline key discussion topics and decisions needed for tomorrow's team sync,2026-12-24,30m,high,no,work
-Fix login bug,Reproduce the reported login failure on staging and push a patch,2026-12-26,L,high,no,work
-Review pull request,Review teammate's PR for the dashboard feature and leave comments,2026-12-23,20m,high,no,work
-Reply to client emails,Respond to 3 pending client emails in inbox,2026-12-23,15m,medium,no,work
-Update project status doc,Add this week's progress and blockers to the shared status document,2026-12-24,20m,medium,no,work
-Book dentist appointment,Call dentist office to schedule a cleaning appointment,,10m,low,no,personal
-Buy groceries,Pick up weekly groceries — check the shared list first,,45m,medium,no,personal
-Clean downloads folder,Sort and delete junk files from the Downloads folder,,S,low,no,personal
-Renew car insurance,Compare quotes and renew current policy before it lapses,2026-12-29,30m,high,no,personal
-Set up dev environment,Install dependencies and configure local dev environment for new project,2026-12-27,L,high,no,work
-Write unit tests,Add unit tests for the authentication module,2026-12-28,M,medium,no,work
-Refactor CSV parser,Clean up the CSV parsing logic for better readability and error handling,,M,low,no,work
-Wait for design assets,Need final banner images from the design team before building landing page,2026-12-24,15m,high,yes,work
-Waiting on API credentials,Blocked on third-party API key to continue integration work,2026-12-26,M,high,yes,work
-Read industry newsletter,Catch up on this week's tech newsletter,,20m,low,no,personal
-Organize notes from last meeting,Transfer action items from last week's meeting notes into task tracker,,15m,medium,no,work
-Backup laptop,Run Time Machine backup and verify last snapshot,,10m,low,no,personal
-Draft blog post outline,Sketch out the structure and main points for the upcoming blog post,,M,low,no,work
+title,description,deadline,effort,impact,blocked,blocked_by,tags
+Send proposal to client,Finalize and email the project proposal to the client before EOD,2026-12-23,25m,high,no,,work
+Pay electricity bill,Log in to provider portal and pay outstanding bill online,2026-12-23,10m,medium,no,,personal
+Prepare meeting agenda,Outline key discussion topics and decisions needed for tomorrow's team sync,2026-12-24,30m,high,no,,work
+Fix login bug,Reproduce the reported login failure on staging and push a patch,2026-12-26,L,high,no,,work
+Review pull request,Review teammate's PR for the dashboard feature and leave comments,2026-12-23,20m,high,no,,work
+Reply to client emails,Respond to 3 pending client emails in inbox,2026-12-23,15m,medium,no,,work
+Update project status doc,Add this week's progress and blockers to the shared status document,2026-12-24,20m,medium,no,,work
+Book dentist appointment,Call dentist office to schedule a cleaning appointment,,10m,low,no,,personal
+Buy groceries,Pick up weekly groceries — check the shared list first,,45m,medium,no,,personal
+Clean downloads folder,Sort and delete junk files from the Downloads folder,,S,low,no,,personal
+Renew car insurance,Compare quotes and renew current policy before it lapses,2026-12-29,30m,high,no,,personal
+Set up dev environment,Install dependencies and configure local dev environment for new project,2026-12-27,L,high,no,,work
+Write unit tests,Add unit tests for the authentication module,2026-12-28,M,medium,no,,work
+Refactor CSV parser,Clean up the CSV parsing logic for better readability and error handling,,M,low,no,,work
+Wait for design assets,Need final banner images from the design team before building landing page,2026-12-24,15m,high,yes,Design team approval; final banner images,work
+Waiting on API credentials,Blocked on third-party API key to continue integration work,2026-12-26,M,high,yes,Third-party API key,work
+Read industry newsletter,Catch up on this week's tech newsletter,,20m,low,no,,personal
+Organize notes from last meeting,Transfer action items from last week's meeting notes into task tracker,,15m,medium,no,,work
+Backup laptop,Run Time Machine backup and verify last snapshot,,10m,low,no,,personal
+Draft blog post outline,Sketch out the structure and main points for the upcoming blog post,,M,low,no,,work

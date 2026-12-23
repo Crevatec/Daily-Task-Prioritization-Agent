@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block title %}{{ code }} — Prioritize{% endblock %}{% block content %}<div class="error-page"><div class="eyebrow">{{ code }} ERROR</div><h1>That didn't work.</h1><p>{{ message }}</p><a class="primary-button" href="{{ url_for('dashboard') if g.user else url_for('login') }}">Return to workspace</a></div>{% endblock %}
